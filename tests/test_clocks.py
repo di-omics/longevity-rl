@@ -1,8 +1,64 @@
 """clocks.py: the eight simulated clocks and what each one reads."""
+from copy import deepcopy
+
 import numpy as np
 
 from longevityrl.biology import KIND_SHARED, PANEL
-from longevityrl.clocks import CLOCK_NAMES, EPIGENETIC, PROTEOMIC, clock_table, clocks
+from longevityrl.clocks import CLOCK_NAMES, EPIGENETIC, PROTEOMIC, clock_cards, clock_table, clocks
+
+
+def test_public_clock_cards_are_independent():
+    cards = clock_cards()
+    expected = deepcopy(cards)
+    try:
+        cards["epi_chrono"]["years_per_year_of_aging"] = 0.0
+        cards["epi_mortality"].clear()
+        del cards["prot_dense_chrono"]
+        assert clock_cards() == expected
+        cards.clear()
+        assert clock_cards() == expected
+    finally:
+        # Restore shared state on the original implementation as well.
+        cards.clear()
+        cards.update(expected)
+
+
+def test_editing_public_clock_cards_does_not_change_same_seed_episode():
+    from longevityrl import make
+    from longevityrl.policies import POLICIES, run_episode
+
+    baseline = run_episode(make(seed=7), POLICIES["reference"])
+    expected_spec = make(seed=7).reset()
+    cards = clock_cards()
+    expected_cards = deepcopy(cards)
+    try:
+        cards["epi_chrono"]["years_per_year_of_aging"] = 0.0
+        assert run_episode(make(seed=7), POLICIES["reference"]) == baseline
+        assert make(seed=7).reset() == expected_spec
+    finally:
+        cards.clear()
+        cards.update(expected_cards)
+
+
+def test_public_clock_cards_reuse_the_calibration_computation(monkeypatch):
+    import longevityrl.clocks as clock_module
+
+    calls = []
+
+    def table():
+        calls.append(True)
+        return [{"clock": "example", "per_year_organ_aging": 0.8,
+                 "per_sd_cell_mix": 0.1, "per_sd_inflammation": 0.2}]
+
+    clock_module._clock_cards.cache_clear()
+    monkeypatch.setattr(clock_module, "clock_table", table)
+    try:
+        first = clock_module.clock_cards()
+        first["example"].clear()
+        assert clock_module.clock_cards()["example"]["years_per_year_of_aging"] == 0.8
+        assert len(calls) == 1
+    finally:
+        clock_module._clock_cards.cache_clear()
 
 
 def test_eight_clocks_six_proteomic_two_methylation():

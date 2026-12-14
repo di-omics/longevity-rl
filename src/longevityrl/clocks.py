@@ -222,15 +222,23 @@ def clock_table(fitted=None) -> list[dict]:
 
 
 @lru_cache(maxsize=1)
-def clock_cards() -> dict:
-    """What an analyst is told about each clock: how far its reading moves per year of true organ
-    aging and per unit of the two measurable covariates, from validation in simulated healthy
-    people. Its reading of fibrosis activity is deliberately not on the card: in this toy world,
-    as in the study behind it, the clocks were never characterised in patients."""
+def _clock_cards() -> dict:
+    """Compute the calibration cards once; public callers receive independent copies."""
     return {r["clock"]: {"years_per_year_of_aging": round(r["per_year_organ_aging"], 2),
                          "years_per_sd_cell_mix": round(r["per_sd_cell_mix"], 2),
                          "years_per_sd_inflammation": round(r["per_sd_inflammation"], 2)}
             for r in clock_table()}
+
+
+def clock_cards() -> dict:
+    """What an analyst is told about each clock: how far its reading moves per year of true organ
+    aging and per unit of the two measurable covariates, from validation in simulated healthy
+    people. Its reading of fibrosis activity is deliberately not on the card: in this toy world,
+    as in the study behind it, the clocks were never characterised in patients.
+
+    Each call returns independent cards, so editing them cannot change later tasks.
+    """
+    return {name: dict(card) for name, card in _clock_cards().items()}
 
 
 TABLE_CAPTION = (
