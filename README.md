@@ -37,7 +37,12 @@ longevity-rl replay --seed 0 --campaigns 100
 
 The first command shows cumulative hits by round for random selection, a fixed
 ranking, an updated greedy ranking, batch Thompson sampling, and the planner.
-The second reports paired results across seeds. Add `--json` to either command.
+The second reports paired results across seeds, including the planner-minus-baseline
+mean difference in joint hits and its sample standard error (SE). This SE uses the
+within-campaign differences; it describes simulation variability across seeds,
+not uncertainty about real drug effects. Add `--json` to either command. The JSON
+field `paired_difference_se` is `null` when `compare_campaigns` runs one campaign,
+because a sample SE needs at least two campaigns.
 
 **First results** ([results/replay.json](results/replay.json)): 100 campaigns on seeds 0 to 99,
 96 new candidates per policy per campaign.

@@ -1,9 +1,11 @@
 import json
+import math
+import statistics
 
 import pytest
 
 from longevityrl.cli import main
-from longevityrl.replay import run_replay
+from longevityrl.replay import POLICY_NAMES, compare_campaigns, run_replay
 
 
 def test_policies_share_a_start_and_each_spend_the_same_budget():
@@ -63,6 +65,42 @@ def test_multi_campaign_cli_reports_paired_outcomes(capsys):
         assert paired["ties"] == delta.count(0)
         assert paired["losses"] == sum(x < 0 for x in delta)
         assert paired["mean_difference"] == pytest.approx(sum(delta) / 3)
+        assert paired["paired_difference_se"] == pytest.approx(statistics.stdev(delta) / math.sqrt(3))
+
+
+@pytest.mark.parametrize("campaigns", [1, 3])
+def test_campaign_uncertainty_uses_paired_differences(monkeypatch, campaigns):
+    # Marginal hit counts vary, but planner-minus-active is always six.
+    # Planner-minus-greedy varies independently, including a tie and a loss.
+    planner, greedy = [10, 20, 30], [12, 16, 30]
+
+    def replay(seed, *args):
+        i = seed - 7
+        counts = {name: planner[i] - 6 for name in POLICY_NAMES}
+        counts.update(planner=planner[i], greedy=greedy[i])
+        return {"policies": {name: [{"cumulative_hits": count}] for name, count in counts.items()}}
+
+    monkeypatch.setattr("longevityrl.replay.run_replay", replay)
+    result = compare_campaigns(seed=7, campaigns=campaigns)
+    comparisons = result["planner_comparisons"]
+    if campaigns == 1:
+        assert all(row["paired_difference_se"] is None for row in comparisons.values())
+    else:
+        assert comparisons["active"]["paired_difference_se"] == 0.0
+        delta = [-2, 4, 0]
+        assert comparisons["greedy"]["paired_difference_se"] == pytest.approx(
+            statistics.stdev(delta) / math.sqrt(campaigns))
+    json.dumps(result, allow_nan=False)
+
+
+def test_multi_campaign_cli_shows_mean_difference_and_uncertainty(capsys):
+    main(["replay", "--seed", "5", "--campaigns", "3"])
+    text = capsys.readouterr().out
+    result = compare_campaigns(seed=5, campaigns=3)
+    for policy, row in result["planner_comparisons"].items():
+        assert (f"planner vs {policy}: {row['wins']} wins, {row['ties']} ties, "
+                f"{row['losses']} losses; mean difference {row['mean_difference']:+.2f} joint hits "
+                f"(paired SE {row['paired_difference_se']:.2f})") in text
 
 
 @pytest.mark.parametrize("options", [

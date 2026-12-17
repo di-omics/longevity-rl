@@ -37,7 +37,8 @@ def _replay(args) -> None:
             print(f"{policy}\t{hits:.2f}")
         for policy, delta in report["planner_comparisons"].items():
             print(f"planner vs {policy}: {delta['wins']} wins, {delta['ties']} ties, "
-                  f"{delta['losses']} losses")
+                  f"{delta['losses']} losses; mean difference {delta['mean_difference']:+.2f} joint hits "
+                  f"(paired SE {delta['paired_difference_se']:.2f})")
 
 
 def main(argv=None):

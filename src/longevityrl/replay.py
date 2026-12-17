@@ -158,11 +158,16 @@ def run_replay(seed: int = 0, rounds: int = 4, batch_size: int = 24, warm_start:
 
 def compare_campaigns(*, seed: int = 0, campaigns: int = 100, rounds: int = 4,
                       batch_size: int = 24, warm_start: int = 8) -> dict:
-    """Compare end-of-campaign hit counts on the same consecutive seeds for every policy."""
+    """Compare end-of-campaign hit counts on the same consecutive seeds for every policy.
+
+    Differences are planner minus baseline, in joint hits. Their sample standard
+    error is computed across paired campaigns, or None for a single campaign.
+    """
     seed = _integer("seed", seed, 0)
     campaigns = _integer("campaigns", campaigns, 1)
     totals = {name: 0 for name in POLICY_NAMES}
     comparisons = {name: {"wins": 0, "ties": 0, "losses": 0} for name in ("greedy", "active")}
+    differences = {name: [] for name in comparisons}
     for campaign_seed in range(seed, seed + campaigns):
         replay = run_replay(campaign_seed, rounds, batch_size, warm_start)
         counts = {name: trace[-1]["cumulative_hits"] for name, trace in replay["policies"].items()}
@@ -170,6 +175,7 @@ def compare_campaigns(*, seed: int = 0, campaigns: int = 100, rounds: int = 4,
             totals[name] += count
         for name, record in comparisons.items():
             difference = counts["planner"] - counts[name]
+            differences[name].append(difference)
             if difference > 0:
                 record["wins"] += 1
             elif difference < 0:
@@ -178,6 +184,8 @@ def compare_campaigns(*, seed: int = 0, campaigns: int = 100, rounds: int = 4,
                 record["ties"] += 1
     for name, record in comparisons.items():
         record["mean_difference"] = (totals["planner"] - totals[name]) / campaigns
+        record["paired_difference_se"] = (float(np.std(differences[name], ddof=1) / np.sqrt(campaigns))
+                                          if campaigns > 1 else None)
     return {"source": "synthetic", "first_seed": seed, "campaigns": campaigns, "rounds": int(rounds),
             "batch_size": int(batch_size), "warm_start": int(warm_start),
             "mean_hits": {name: total / campaigns for name, total in totals.items()},
